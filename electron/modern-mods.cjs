@@ -238,4 +238,44 @@ async function installBot(game, assets, gameVersion, allowed) {
   await fs.writeFile(path.join(mods, filename), data);
 }
 
-module.exports = { resolveMods, installMods, installCompanion, installInventoryCompanion, installBot, modernOptions };
+// Offered, never switched on: each player picks one (or none) in the game's shader menu.
+const SHADERS = {
+  iris: ['complementary-reimagined', 'makeup-ultra-fast-shaders', 'bsl-shaders'],
+  optifine: ['complementary-reimagined', 'miniature-shader', 'bsl-shaders'],
+  // macOS gives 1.8.9 a legacy OpenGL 2.1 context, where only #version 120 packs compile.
+  'optifine-darwin': ['miniature-shader'],
+};
+
+async function installShaders(game, gameVersion, loader, getJSON, download, platform = process.platform) {
+  const folder = path.join(game, 'shaderpacks');
+  const record = path.join(folder, '.antagon-shaders.json');
+  await fs.mkdir(folder, { recursive: true });
+  const offered = new Set(JSON.parse(await fs.readFile(record, 'utf8').catch(() => '[]')));
+  const query = new URLSearchParams({ game_versions: JSON.stringify([gameVersion]), loaders: JSON.stringify([loader]) });
+  for (const slug of SHADERS[`${loader}-${platform}`] || SHADERS[loader]) {
+    // Offered once: a pack the player deletes stays deleted.
+    if (offered.has(slug)) continue;
+    try {
+      const versions = await getJSON(`https://api.modrinth.com/v2/project/${slug}/version?${query}`);
+      const version = versions.find((item) => item.version_type === 'release') || versions[0];
+      const file = version?.files?.find((item) => item.primary) || version?.files?.[0];
+      if (!file?.hashes?.sha1 || !file.filename?.endsWith('.zip') || path.basename(file.filename) !== file.filename)
+        continue;
+      await download(file.url, path.join(folder, file.filename), file.hashes.sha1);
+      offered.add(slug);
+    } catch {
+      // Optional extra: Modrinth being down must not keep anyone from playing. Retried next launch.
+    }
+  }
+  await fs.writeFile(record, JSON.stringify([...offered]));
+}
+
+module.exports = {
+  resolveMods,
+  installMods,
+  installCompanion,
+  installInventoryCompanion,
+  installBot,
+  installShaders,
+  modernOptions,
+};

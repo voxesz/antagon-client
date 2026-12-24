@@ -6,7 +6,15 @@ const { spawn, execFile } = require('node:child_process');
 const runFile = require('node:util').promisify(execFile);
 const { hashFile, writeDownload } = require('./files.cjs');
 const { unzipSync } = require('fflate');
-const { resolveMods, installMods, installCompanion, installInventoryCompanion, installBot, modernOptions } = require('./modern-mods.cjs');
+const {
+  resolveMods,
+  installMods,
+  installCompanion,
+  installInventoryCompanion,
+  installBot,
+  installShaders,
+  modernOptions,
+} = require('./modern-mods.cjs');
 const JAVA_MANIFEST =
   'https://piston-meta.mojang.com/v1/products/java-runtime/2ec0cc96c44e5a76b9c8b7c39df7210883d12871/all.json';
 const FORGE_VERSION = '1.8.9-11.15.1.2318-1.8.9';
@@ -294,6 +302,8 @@ class Runtime {
     const modDir = path.join(this.game, 'mods');
     await fsp.mkdir(modDir, { recursive: true });
     await fsp.copyFile(path.join(this.assets, 'antagon-hud-0.1.0.jar'), path.join(modDir, 'antagon-hud-0.1.0.jar'));
+    stage('Preparando shaders', 96);
+    await installShaders(this.game, '1.8.9', 'optifine', async (url) => (await fetchOK(url)).json(), download);
     const result = {
       java,
       client,
@@ -465,7 +475,8 @@ class Runtime {
     await installBot(game, this.assets, releaseId, bot);
     const managed = [...mods, { project: 'antagon-inventory', version: '1.2.0', id: 'antagon_inventory', file: inventory }];
     await fsp.writeFile(path.join(game, 'antagon-mods.json'), JSON.stringify(managed, null, 2));
-    await fsp.mkdir(path.join(game, 'shaderpacks'), { recursive: true });
+    stage('Preparando shaders', 97);
+    await installShaders(game, releaseId, 'iris', async (url) => (await fetchOK(url)).json(), download);
 
     const logFile = path.join(this.root, 'metadata', meta.logging?.client?.file?.id || 'client-logging.xml');
     if (meta.logging?.client?.file?.url)

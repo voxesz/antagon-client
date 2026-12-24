@@ -10,6 +10,7 @@ const {
   installCompanion,
   installInventoryCompanion,
   installBot,
+  installShaders,
   modernOptions,
 } = require('../electron/modern-mods.cjs');
 
@@ -204,4 +205,36 @@ test('bot is installed only when allowed and replaces other Baritone copies', as
 
   await installBot(game, assets, '26.3', false);
   assert.deepEqual(await fs.readdir(mods), ['essential.jar']);
+});
+
+test('offers shader packs once, skips broken entries and survives Modrinth errors', async () => {
+  const game = await fs.mkdtemp(path.join(os.tmpdir(), 'antagon-shaders-'));
+  const pack = (name, extra = {}) => [
+    { version_type: 'release', files: [{ primary: true, filename: name, url: `https://cdn/${name}`, hashes: { sha1: 'a'.repeat(40) } }], ...extra },
+  ];
+  const urls = [];
+  let fail = true;
+  const getJSON = async (url) => {
+    urls.push(url);
+    if (url.includes('miniature-shader') && fail) throw Error('offline');
+    if (url.includes('bsl-shaders')) return pack('../evil.zip');
+    return pack(url.includes('complementary') ? 'Complementary.zip' : 'Miniature.zip');
+  };
+  const download = async (url, file) => fs.writeFile(file, url);
+  await installShaders(game, '1.8.9', 'optifine', getJSON, download, 'win32');
+  const folder = path.join(game, 'shaderpacks');
+  assert.deepEqual((await fs.readdir(folder)).sort(), ['.antagon-shaders.json', 'Complementary.zip']);
+  assert.match(urls[0], /loaders=%5B%22optifine%22%5D/);
+
+  await fs.rm(path.join(folder, 'Complementary.zip'));
+  fail = false;
+  urls.length = 0;
+  await installShaders(game, '1.8.9', 'optifine', getJSON, download, 'win32');
+  assert.deepEqual((await fs.readdir(folder)).sort(), ['.antagon-shaders.json', 'Miniature.zip']);
+  assert.ok(!urls.some((url) => url.includes('complementary')));
+
+  const mac = await fs.mkdtemp(path.join(os.tmpdir(), 'antagon-shaders-mac-'));
+  urls.length = 0;
+  await installShaders(mac, '1.8.9', 'optifine', getJSON, download, 'darwin');
+  assert.ok(urls.length === 1 && urls[0].includes('miniature-shader'));
 });
