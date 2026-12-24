@@ -312,9 +312,11 @@ class Runtime {
   async prepareModern(bot = false) {
     const stage = (message, percent) => this.emit({ phase: 'preparing', message, percent });
     const manifest = await (await fetchOK('https://piston-meta.mojang.com/mc/game/version_manifest_v2.json')).json();
-    const releaseId = manifest.latest?.release;
+    // Fixed on purpose: the Antagon, Inventory and Baritone jars are built for this version only.
+    // Following manifest.latest broke every launch when Mojang shipped 26.4.
+    const releaseId = '26.3';
     const entry = manifest.versions.find((version) => version.id === releaseId && version.type === 'release');
-    if (!entry) throw Error('A versão estável mais recente do Minecraft não foi encontrada.');
+    if (!entry) throw Error(`Minecraft ${releaseId} não foi encontrado.`);
     const metadataFile = path.join(this.root, 'metadata', `${releaseId}.json`);
     stage(`Preparando Minecraft ${releaseId}`, 5);
     await download(entry.url, metadataFile, entry.sha1, 'sha1', this.emit);

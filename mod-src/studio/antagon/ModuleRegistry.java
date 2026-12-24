@@ -34,7 +34,9 @@ final class ModuleRegistry {
         "itemsize",
         "armor",
         "potions",
-        "oldanimations"
+        "oldanimations",
+        "lyrics",
+        "timechanger"
     };
     static final String[] NAMES = {
         "FPS",
@@ -63,16 +65,20 @@ final class ModuleRegistry {
         "ITEM SIZE",
         "ARMOR STATUS",
         "POTION STATUS",
-        "1.7 ANIMATIONS"
+        "1.7 ANIMATIONS",
+        "LETRA DA RÁDIO",
+        "TIME CHANGER"
     };
     static final boolean[] DEFAULT_ON = {
         true, true, true, false, true, false, false, false, false, false, false, false, false,
         false, false, false, false, false, false, false, false, true, false, false, false, false,
-        false
+        false, false, false
     };
     static final int AUTOTEXT_SLOTS = 6;
     static final String COLOR_VALUES = "branco,vermelho,amarelo,verde,ciano";
     static final String[] SIZE = {"size", "TAMANHO", "range:50:200:5:%", "100%"};
+    static final String LYRIC_COLOR_VALUES = "laranja,branco,vermelho,amarelo,verde,ciano";
+    static final int[] LYRIC_COLORS = {0xFFFFA040, 0xFFF0EEE8, 0xFFEE1515, 0xFFFFD23F, 0xFF7BD66A, 0xFF5FD4E8};
     static final String[] COLOR_NAMES = {"branco", "vermelho", "amarelo", "verde", "ciano"};
     static final int[] COLORS = {0xFFF0EEE8, 0xFFEE1515, 0xFFFFD23F, 0xFF7BD66A, 0xFF5FD4E8};
 
@@ -86,10 +92,11 @@ final class ModuleRegistry {
         "Limites visuais das entidades", "Cor do efeito de dano", "Atalhos de mensagens",
         "Tamanho, fundo e números", "Remove o bloqueio de clique", "Brilho máximo",
         "Seu nome em terceira pessoa", "Itens deitados no chão", "Tamanho dos itens na mão",
-        "Armadura e durabilidade", "Efeitos ativos e duração", "Animações clássicas dos itens"
+        "Armadura e durabilidade", "Efeitos ativos e duração", "Animações clássicas dos itens",
+        "Letra flutuando no mundo", "Dia, noite e chuva pra você"
     };
     private static final int[] CATEGORY = {
-        1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 2, 2, 2, 2, 3, 1, 2, 3, 3, 3, 2, 1, 1, 2
+        1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 2, 2, 2, 2, 3, 1, 2, 3, 3, 3, 2, 1, 1, 2, 3, 3
     };
 
     static int[] filter(int category) {
@@ -232,6 +239,19 @@ final class ModuleRegistry {
                 {"block", "BLOCKHIT", "on,off"},
                 {"bow", "ARCO", "on,off"},
                 {"eating", "COMIDA E BEBIDA", "on,off"}
+            };
+        if (mod.equals("lyrics"))
+            return new String[][] {
+                {"color", "COR DO DESTAQUE", LYRIC_COLOR_VALUES},
+                SIZE,
+                {"opacity", "OPACIDADE", "range:20:100:5:%", "100%"},
+                {"distance", "DISTÂNCIA EM BLOCOS", "range:3:12:1:", "6"},
+                {"glow", "BRILHO NO DESTAQUE", "on,off"}
+            };
+        if (mod.equals("timechanger"))
+            return new String[][] {
+                {"time", "HORÁRIO", "servidor,manhã,meio-dia,tarde,pôr do sol,noite,meia-noite"},
+                {"weather", "CLIMA", "servidor,limpo,chuva,tempestade"}
             };
         if (mod.equals("hitdelay")) return new String[0][];
         if (mod.equals("ownnametag") || mod.equals("itemphysics")) return new String[0][];

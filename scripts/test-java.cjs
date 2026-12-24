@@ -20,10 +20,12 @@ execFileSync(
     path.join(root, 'mod-src/studio/antagon/ModuleRegistry.java'),
     path.join(root, 'mod-src/studio/antagon/StatusData.java'),
     path.join(root, 'mod-src/studio/antagon/RadioCatalog.java'),
+    path.join(root, 'mod-src/studio/antagon/Lyrics.java'),
     path.join(root, 'tests/java/studio/antagon/CoreTest.java'),
     path.join(root, 'tests/java/studio/antagon/RadioCatalogTest.java'),
+    path.join(root, 'tests/java/studio/antagon/LyricsTest.java'),
   ],
   { stdio: 'inherit' },
 );
-for (const test of ['CoreTest', 'RadioCatalogTest'])
+for (const test of ['CoreTest', 'RadioCatalogTest', 'LyricsTest'])
   execFileSync(tool('java'), ['-cp', [out, gson].join(path.delimiter), `studio.antagon.${test}`], { stdio: 'inherit' });

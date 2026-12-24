@@ -474,6 +474,7 @@ public class AntagonHud {
         LegacyAnimations.bow = flag("oldanimations", "bow");
         LegacyAnimations.eating = flag("oldanimations", "eating");
         fullBright();
+        timeChanger();
         if (enabled("hitdelay"))
             try {
                 setField(mc, 0, "field_71429_W", "leftClickCounter");
@@ -992,6 +993,240 @@ public class AntagonHud {
         }
     }
 
+    private static final String[] TIMES = {
+        "manhã", "meio-dia", "tarde", "pôr do sol", "noite", "meia-noite"
+    };
+    private static final long[] TIME_TICKS = {1000, 6000, 9000, 12500, 14000, 18000};
+    private boolean weatherForced;
+
+    /** Only the client's copy of the world changes, so it works on any server and nobody else sees it. */
+    private void timeChanger() {
+        try {
+            Object world = field(mc, "field_71441_e", "theWorld");
+            if (world == null) return;
+            boolean on = enabled("timechanger");
+            int time = Arrays.asList(TIMES).indexOf(opt("timechanger", "time"));
+            if (on && time >= 0)
+                call(world, new String[] {"func_72877_b", "setWorldTime"}, TIME_TICKS[time]);
+            String weather = opt("timechanger", "weather");
+            boolean force = on && !weather.equals("servidor");
+            if (!force && !weatherForced) return;
+            float rain, thunder;
+            if (force) {
+                rain = weather.equals("limpo") ? 0 : 1;
+                thunder = weather.equals("tempestade") ? 1 : 0;
+            } else {
+                // The server only resends weather when it changes, so restore what it last said.
+                Object info = call(world, new String[] {"func_72912_H", "getWorldInfo"});
+                rain = (Boolean) call(info, new String[] {"func_76059_o", "isRaining"}) ? 1 : 0;
+                thunder = (Boolean) call(info, new String[] {"func_76061_m", "isThundering"}) ? 1 : 0;
+            }
+            call(world, new String[] {"func_72894_k", "setRainStrength"}, rain);
+            call(world, new String[] {"func_147442_i", "setThunderStrength"}, thunder);
+            weatherForced = force;
+        } catch (Exception e) {
+            report(e);
+        }
+    }
+
+    private static final class Hologram {
+        final String big;
+        final List<String> small;
+        final double x, y, z;
+        final long born;
+        long dying;
+
+        Hologram(String big, List<String> small, double x, double y, double z, long born) {
+            this.big = big;
+            this.small = small;
+            this.x = x;
+            this.y = y;
+            this.z = z;
+            this.born = born;
+        }
+    }
+
+    private static final long LYRIC_IN = 250, LYRIC_OUT = 350;
+    private final List<Hologram> holograms = new ArrayList<Hologram>();
+    private String lyricKey = "";
+    private int lyricCount;
+
+    /** Each line of the radio's synced lyrics floats in the world where the player was looking. */
+    @SubscribeEvent
+    public void lyrics(RenderWorldLastEvent event) {
+        boolean on = enabled("lyrics");
+        if (!on && holograms.isEmpty()) return;
+        try {
+            Object self = field(mc, "field_71439_g", "thePlayer");
+            if (self == null) {
+                holograms.clear();
+                lyricKey = "";
+                return;
+            }
+            long now = System.currentTimeMillis();
+            RadioCatalog.Track track = NativeRadio.track;
+            String key = "", text = "";
+            if (on && track != null && "playing".equals(NativeRadio.state)) {
+                List<Lyrics.Line> lines =
+                        Lyrics.forTrack(track);
+                int index = Lyrics.index(lines, NativeRadio.position);
+                key = track.id + ":" + index;
+                if (index >= 0) text = lines.get(index).text;
+            }
+            Object font = field(mc, "field_71466_p", "fontRendererObj");
+            if (!key.equals(lyricKey)) {
+                lyricKey = key;
+                for (Hologram h : holograms) if (h.dying == 0) h.dying = now;
+                if (!text.isEmpty()) holograms.add(hologram(self, font, text, event.partialTicks, now));
+            }
+            for (Iterator<Hologram> i = holograms.iterator(); i.hasNext(); ) {
+                Hologram h = i.next();
+                if (h.dying > 0 && now - h.dying > LYRIC_OUT) i.remove();
+            }
+            if (holograms.isEmpty()) return;
+            Object rm = call(mc, new String[] {"func_175598_ae", "getRenderManager"});
+            double vx = ((Number) field(rm, "field_78725_b", "renderPosX")).doubleValue(),
+                    vy = ((Number) field(rm, "field_78726_c", "renderPosY")).doubleValue(),
+                    vz = ((Number) field(rm, "field_78723_d", "renderPosZ")).doubleValue();
+            float yaw = ((Number) field(rm, "field_78735_i", "playerViewY")).floatValue(),
+                    pitch = ((Number) field(rm, "field_78732_j", "playerViewX")).floatValue();
+            Object settings = field(mc, "field_71474_y", "gameSettings");
+            if (((Number) field(settings, "field_74320_O", "thirdPersonView")).intValue() == 2)
+                pitch = -pitch;
+            int color =
+                    Arrays.asList(LYRIC_COLOR_VALUES.split(",")).indexOf(opt("lyrics", "color"));
+            int rgb = LYRIC_COLORS[Math.max(0, color)] & 0xFFFFFF;
+            boolean glow = flag("lyrics", "glow");
+            float size = percent("lyrics", "size"),
+                    opacity = Math.max(.2f, Math.min(1, percent("lyrics", "opacity")));
+            // No GL_TEXTURE_BIT: restoring the binding behind GlStateManager's back would make
+            // the next text drawn by the game use the wrong texture.
+            GL11.glPushAttrib(
+                    GL11.GL_ENABLE_BIT
+                            | GL11.GL_COLOR_BUFFER_BIT
+                            | GL11.GL_DEPTH_BUFFER_BIT
+                            | GL11.GL_CURRENT_BIT);
+            GL11.glDisable(GL11.GL_LIGHTING);
+            GL11.glDisable(GL11.GL_FOG);
+            GL11.glDisable(GL11.GL_DEPTH_TEST);
+            GL11.glDisable(GL11.GL_ALPHA_TEST);
+            GL11.glDisable(GL11.GL_CULL_FACE);
+            GL11.glDepthMask(false);
+            GL11.glEnable(GL11.GL_BLEND);
+            GL11.glEnable(GL11.GL_TEXTURE_2D);
+            try {
+                for (Hologram h : holograms) {
+                    float a =
+                            opacity
+                                    * Math.min(
+                                            Math.min(1, (now - h.born) / (float) LYRIC_IN),
+                                            h.dying == 0 ? 1 : 1 - (now - h.dying) / (float) LYRIC_OUT);
+                    if (a < .02f) continue;
+                    double dx = h.x - vx,
+                            dy = h.y - vy + (h.dying == 0 ? 0 : (now - h.dying) * .0005),
+                            dz = h.z - vz;
+                    // Scale with distance so the text keeps the same size on screen.
+                    float s = (float) (.004 * size * Math.max(1, Math.sqrt(dx * dx + dy * dy + dz * dz)));
+                    GL11.glPushMatrix();
+                    GL11.glTranslated(dx, dy, dz);
+                    GL11.glRotatef(-yaw, 0, 1, 0);
+                    GL11.glRotatef(pitch, 1, 0, 0);
+                    GL11.glScalef(-s, -s, s);
+                    GL11.glPushMatrix();
+                    GL11.glScalef(2.4f, 2.4f, 1);
+                    lyricText(font, h.big, -stringWidth(font, h.big) / 2, -10, rgb, a, glow);
+                    GL11.glPopMatrix();
+                    for (int i = 0; i < h.small.size(); i++) {
+                        String line = h.small.get(i);
+                        lyricText(font, line, -stringWidth(font, line) / 2, 2 + i * 10, 0xFFFFFF, a, false);
+                    }
+                    GL11.glPopMatrix();
+                }
+            } finally {
+                GL11.glPopAttrib();
+            }
+            // The font cached our faded colour in GlStateManager; leave it on plain white again.
+            drawString(font, "", 0, 0, 0xFFFFFFFF);
+        } catch (Exception e) {
+            report(e);
+        }
+    }
+
+    private Hologram hologram(Object self, Object font, String text, float pt, long now)
+            throws Exception {
+        String upper = text.toUpperCase(new Locale("pt", "BR"));
+        int space = upper.indexOf(' ');
+        String big = space < 0 ? upper : upper.substring(0, space),
+                rest = space < 0 ? "" : upper.substring(space + 1).trim();
+        List<String> small = new ArrayList<String>();
+        if (!rest.isEmpty())
+            for (Object line :
+                    (List<?>)
+                            call(
+                                    font,
+                                    new String[] {"func_78271_c", "listFormattedStringToWidth"},
+                                    rest,
+                                    180))
+                small.add((String) line);
+        Object eyes = call(self, new String[] {"func_174824_e", "getPositionEyes"}, pt),
+                look = call(self, new String[] {"func_70676_i", "getLook"}, pt);
+        double ex = vec(eyes, 0), ey = vec(eyes, 1), ez = vec(eyes, 2);
+        double lx = vec(look, 0), ly = vec(look, 1), lz = vec(look, 2);
+        double distance = Math.max(3, Math.min(12, Platform.number(opt("lyrics", "distance"))));
+        // Left, centre, right of the view in turn, at varying heights, like the lines are scattered.
+        int slot = lyricCount++;
+        double side = (slot % 3 - 1) * distance * .45,
+                lift = (slot * 7 % 5) / 4.0 * distance * .12 - distance * .04;
+        double rx = -lz, rz = lx, length = Math.sqrt(rx * rx + rz * rz);
+        if (length < 1e-4) {
+            rx = 1;
+            rz = 0;
+            length = 1;
+        }
+        return new Hologram(
+                big,
+                small,
+                ex + lx * distance + rx / length * side,
+                ey + ly * distance + lift,
+                ez + lz * distance + rz / length * side,
+                now);
+    }
+
+    private static double vec(Object vector, int axis) throws Exception {
+        String[][] names = {
+            {"field_72450_a", "xCoord"}, {"field_72448_b", "yCoord"}, {"field_72449_c", "zCoord"}
+        };
+        return ((Number) field(vector, names[axis])).doubleValue();
+    }
+
+    /** Dark outline so the text reads over sky and blocks alike; optional soft halo behind it. */
+    private static void lyricText(
+            Object font, String text, int x, int y, int rgb, float a, boolean glow)
+            throws Exception {
+        if (glow) {
+            GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE);
+            int halo = withAlpha(rgb, a * .16f);
+            for (int i = 0; i < 8; i++) {
+                GL11.glPushMatrix();
+                GL11.glTranslated(Math.cos(i * Math.PI / 4) * 1.8, Math.sin(i * Math.PI / 4) * 1.8, 0);
+                drawString(font, text, x, y, halo);
+                GL11.glPopMatrix();
+            }
+            GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
+        }
+        int edge = withAlpha(0, a * .7f);
+        drawString(font, text, x - 1, y, edge);
+        drawString(font, text, x + 1, y, edge);
+        drawString(font, text, x, y - 1, edge);
+        drawString(font, text, x, y + 1, edge);
+        drawString(font, text, x, y, withAlpha(rgb, a));
+    }
+
+    /** The font treats alpha below 4 as fully opaque, so a fade never goes under 5. */
+    private static int withAlpha(int rgb, float a) {
+        return Math.max(5, Math.round(a * 255)) << 24 | rgb;
+    }
+
     private void sprint() {
         try {
             Object settings = field(mc, "field_71474_y", "gameSettings");
@@ -1034,6 +1269,8 @@ public class AntagonHud {
         try {
             Object player = field(mc, "field_71439_g", "thePlayer");
             boolean start = event.phase == TickEvent.Phase.START;
+            // Every frame too: the world ticks between frames and would advance the time a little.
+            if (start) timeChanger();
 
             if (player != null && enabled("nohurtcam")) {
                 if (start) {
